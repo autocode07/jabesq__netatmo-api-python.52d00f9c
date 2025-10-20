@@ -49,10 +49,6 @@ class WeatherStationData:
         if station:
             res = set()
             s = self.stationByName(station)
-            if s is not None:
-                res.add(s["module_name"])
-                for m in s["modules"]:
-                    res.add(m["module_name"])
         else:
             res = set([m["module_name"] for m in self.modules.values()])
             for id, station in self.stations.items():
