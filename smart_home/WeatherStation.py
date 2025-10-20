@@ -204,45 +204,83 @@ class WeatherStationData:
         postParams["real_time"] = "true" if real_time else "false"
         return postRequest(_GETMEASURE_REQ, postParams)
 
-    def MinMaxTH(self, station=None, module=None, frame="last24"):
-        if not station:
-            station = self.default_station
-        s = self.stationByName(station)
-        if not s:
-            s = self.stationById(station)
+    def MinMaxTH(self, station=None, module=None, frame='last24'):
+        """Get min/max temperature and humidity for a station/module in a time frame"""
+        # Get station info
+        if station:
+            s = self.stationByName(station)
             if not s:
                 return None
-        if frame == "last24":
-            end = time.time()
-            start = end - 24 * 3600  # 24 hours ago
-        elif frame == "day":
-            start, end = todayStamps()
-        if module and module != s["module_name"]:
-            m = self.moduleByName(module, s["station_name"])
-            if not m:
-                m = self.moduleById(s["_id"], module)
-                if not m:
-                    return None
-            # retrieve module's data
-            resp = self.getMeasure(
-                device_id=s["_id"],
-                module_id=m["_id"],
-                scale="max",
-                mtype="Temperature,Humidity",
-                date_begin=start,
-                date_end=end,
-            )
-        else:  # retrieve station's data
-            resp = self.getMeasure(
-                device_id=s["_id"],
-                scale="max",
-                mtype="Temperature,Humidity",
-                date_begin=start,
-                date_end=end,
-            )
-        if resp:
-            T = [v[0] for v in resp["body"].values()]
-            H = [v[1] for v in resp["body"].values()]
-            return min(T), max(T), min(H), max(H)
+            device_id = s["_id"]
         else:
-            return None
+            # Use default station
+            s = self.stationByName()
+            if not s:
+                return None
+            device_id = s["_id"]
+    
+        # Get module info
+        module_id = None
+        if module:
+            m = self.moduleByName(module, station)
+            if not m:
+                return None
+            if m["_id"] != device_id:  # It's actually a module, not the main station
+                module_id = m["_id"]
+    
+        # Determine time frame
+        if frame == 'last24':
+            date_begin, date_end = todayStamps()
+            date_begin = date_end - 24 * 3600  # 24 hours ago
+        elif frame == 'today':
+            date_begin, date_end = todayStamps()
+        else:
+            # Default to last 24 hours
+            date_begin, date_end = todayStamps()
+            date_begin = date_end - 24 * 3600
+    
+        # Get temperature data
+        temp_data = self.getMeasure(
+            device_id=device_id,
+            scale="max",
+            mtype="Temperature",
+            module_id=module_id,
+            date_begin=date_begin,
+            date_end=date_end
+        )
+    
+        # Get humidity data
+        humidity_data = self.getMeasure(
+            device_id=device_id,
+            scale="max", 
+            mtype="Humidity",
+            module_id=module_id,
+            date_begin=date_begin,
+            date_end=date_end
+        )
+    
+        result = {}
+    
+        # Process temperature data
+        if temp_data and "body" in temp_data and temp_data["body"]:
+            temp_values = []
+            for timestamp, values in temp_data["body"].items():
+                if values and len(values) > 0:
+                    temp_values.extend(values)
+        
+            if temp_values:
+                result["min_temp"] = min(temp_values)
+                result["max_temp"] = max(temp_values)
+    
+        # Process humidity data  
+        if humidity_data and "body" in humidity_data and humidity_data["body"]:
+            humidity_values = []
+            for timestamp, values in humidity_data["body"].items():
+                if values and len(values) > 0:
+                    humidity_values.extend(values)
+        
+            if humidity_values:
+                result["min_humidity"] = min(humidity_values)
+                result["max_humidity"] = max(humidity_values)
+    
+        return result if result else None
