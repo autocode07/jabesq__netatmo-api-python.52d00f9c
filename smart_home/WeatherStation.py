@@ -164,7 +164,7 @@ class WeatherStationData:
         res = self.lastData(station)
         ret = []
         for mn, v in res.items():
-            if time.time() - v["When"] > delay:
+            if v["When"] - time.time() > delay:
                 ret.append(mn)
         return ret if ret else None
 
